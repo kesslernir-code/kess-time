@@ -41,7 +41,7 @@ function jsonLdEvent(html) {
     for (const n of nodes) {
       if (!n || !/Event/i.test(String(n["@type"])) || !n.startDate) continue;
       const img = typeof n.image === "string" ? n.image : n.image?.url || (Array.isArray(n.image) ? n.image[0] : null);
-      return { start: String(n.startDate), end: n.endDate ? String(n.endDate) : null, image: img || null };
+      return { start: String(n.startDate), end: n.endDate ? String(n.endDate) : null, image: img || null, name: n.name ? decodeEntities(String(n.name)).trim() : null };
     }
   }
   return null;
@@ -142,13 +142,15 @@ export async function scrape(source, log = console.error) {
       // A bare "-" only counts as a separator surrounded by spaces (WordPress's
       // default "Title - Site Name") so a hyphenated word inside a real title
       // (rare, but possible) isn't chopped in half.
-      const title = decodeEntities(html.match(/<title>([^<]+)<\/title>/)?.[1] || "")
+      // the Event's own name beats <title>, which some sites pad with venue/date/city
+      const ld = jsonLdEvent(html);
+      const title = ld?.name || decodeEntities(html.match(/<title>([^<]+)<\/title>/)?.[1] || "")
         .split(/\s[-–]\s|\|/)[0]
         .trim();
       const ogImg = (html.match(/<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)/i) || [])[1] || null;
       details.push({
         url, sd, html, title, listImg, ogImg, renderImages,
-        ld: jsonLdEvent(html),
+        ld,
         text: stripHtml(html).slice(0, 1400),
         detailImgs: [...html.matchAll(IMG_SRC)].map((m) => m[1]).filter((u) => !IMG_BLACKLIST.test(u)),
       });
@@ -207,6 +209,11 @@ export async function scrape(source, log = console.error) {
     for (const [k, v] of out) fields.set(k, v);
   }
 
+  // Ticket links on the listing page: one per show (Levontin 7) are real tickets, but a
+  // listing with only one or two is site navigation (Ariela's "library payments" menu).
+  const listingTix = new Set(listing.split(/(?=href=)/).map((h) => findTicketLink(h)).filter(Boolean));
+  const ownTicket = (u) => (u && !(listingTix.size <= 2 && listingTix.has(u)) ? u : null);
+
   const events = [];
   const noDateUrls = new Set();
   for (const d of details) {
@@ -243,7 +250,7 @@ export async function scrape(source, log = console.error) {
       endsAt,
       priceText,
       isFree,
-      bookingUrl: findTicketLink(d.html) || f.booking_url || d.url,
+      bookingUrl: ownTicket(findTicketLink(d.html)) || ownTicket(f.booking_url) || d.url,
       eventUrl: d.url,
       imageUrl: d.image,
       lang: "he",
