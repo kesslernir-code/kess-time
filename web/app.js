@@ -204,7 +204,7 @@
     const url = (extra) =>
       `${CFG.SUPABASE_URL}/rest/v1/events?select=${cols}${extra}` +
       // upcoming, still-running (exhibitions), or dateless (bars/restaurants info cards)
-      `&or=(starts_at.gte.${s},ends_at.gte.${s},starts_at.is.null)&order=starts_at.asc&limit=600`;
+      `&or=(starts_at.gte.${s},ends_at.gte.${s},starts_at.is.null)&order=starts_at.asc&limit=1500`;
     try {
       // ",category" gracefully degrades while the DB column doesn't exist yet
       let res = await fetch(url(",category"), { headers: { apikey: CFG.SUPABASE_ANON_KEY } });
