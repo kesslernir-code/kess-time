@@ -11,6 +11,20 @@ import { knownEventUrls, touchEvents, updateSourceRow } from "../lib/db.js";
 
 export const name = "listing-detail-ai";
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** True when the page writes this month+day with a weekday or year that the AI's
+ *  date doesn't have — a year-less archive date ("Sunday, March 12th") that was
+ *  rolled forward to the next March 12 (Artport's listing mixes in years-old events).
+ *  shortcut: English dates only; add Hebrew weekday names if a Hebrew site does this. */
+export function pageContradictsDate(text, y, mo, day) {
+  const re = new RegExp(`\\b(${WEEKDAYS.join("|")})?,?\\s*${MONTHS[mo - 1]}\\s+${day}(?:st|nd|rd|th)?\\b(?:,?\\s*(\\d{4}))?`, "i");
+  const m = String(text || "").match(re);
+  if (!m) return false;
+  if (m[2] && +m[2] !== y) return true;
+  return !!m[1] && WEEKDAYS[new Date(Date.UTC(y, mo - 1, day)).getUTCDay()] !== m[1].toLowerCase();
+}
+
 const ilDateOf = (epochSec) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(epochSec * 1000));
 
@@ -228,6 +242,7 @@ export async function scrape(source, log = console.error) {
       const date = f.date || (d.sd ? ilDateOf(d.sd) : null);
       if (!date) { noDateUrls.add(d.url); continue; }
       const [y, mo, day] = date.split("-").map(Number);
+      if (pageContradictsDate(d.text, y, mo, day)) { log(`  [${source.id}] stale (weekday/year mismatch): ${d.title} ${date}`); continue; }
       const [hh, mm] = (f.time || "20:00").split(":").map(Number);
       startsAt = israelISO(y, mo, day, hh, mm);
       // Exhibitions/multi-day runs: keep the closing date so the event stays

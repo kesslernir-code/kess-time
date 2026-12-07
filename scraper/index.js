@@ -177,6 +177,8 @@ for (const source of sources) {
   // Directory place (bar/restaurant/festival): refresh its info card, no events.
   if (DIRECTORY_CATS.has(source.category)) {
     if (DRY) { console.log(`\n=== ${source.name} [directory:${source.category}] — info card, no events`); continue; }
+    // Social-only places (Bavel → Instagram) keep a hand-set card: no social scraping, and a login wall would wipe it.
+    if (/instagram\.com|facebook\.com/i.test(source.url)) continue;
     try {
       const info = await fetchPageInfo(source.url);
       await updateSourceRow(source.id, info);
